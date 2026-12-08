@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Voxel Bouquet</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f8f1ed;font-family:system-ui,-apple-system,sans-serif;color:#493b3b}
+#scene{position:fixed;inset:0}canvas{display:block;touch-action:none}
+.panel{position:fixed;z-index:2;left:12px;right:12px;bottom:12px;max-width:560px;margin:auto;background:#fffaf7eF;border:1px solid #eadbd5;border-radius:20px;padding:14px;box-shadow:0 8px 30px #6b494322;backdrop-filter:blur(12px);max-height:45vh;overflow:auto}
+h1{font-size:17px;margin:0 0 10px;letter-spacing:.08em}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:8px 0}label{font-size:12px;color:#786765;min-width:76px}select,input,button{font:inherit;border:1px solid #e5d4ce;border-radius:11px;padding:9px;background:#fff;color:#493b3b}select{flex:1;min-width:120px}input[type=color]{width:42px;height:38px;padding:3px}input[type=text]{flex:1;min-width:120px}button{background:#76565b;color:white;border:0;font-weight:600}button.secondary{background:#eee2de;color:#654d50}.hint{font-size:11px;color:#927f7b;text-align:center;margin-top:8px}
+.message-overlay{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:20px;background:#35262988;backdrop-filter:blur(5px)}
+.message-overlay.show{display:flex}
+.message-card{width:min(100%,520px);padding:30px 22px;background:#fffaf7;border:1px solid #eadbd5;border-radius:24px;box-shadow:0 18px 60px #35262944;text-align:center;position:relative}
+.message-card p{font-family:Georgia,serif;font-size:clamp(17px,4vw,23px);line-height:2;color:#65464d;margin:0;white-space:pre-line}
+.message-card .close-message{margin-top:22px;padding:10px 24px}
+.message-flower{font-size:25px;color:#b96e80;margin-bottom:12px}
+@media(min-width:700px){.panel{left:20px;right:auto;bottom:20px;width:340px}.hint{ text-align:left}}
+</style>
+</head>
+<body><div id="scene"></div>
+<div class="panel">
+<h1>✿ VOXEL BOUQUET</h1>
+<div class="row"><label>Flowers</label><select id="flower"><option value="mix">Mixed bouquet</option><option value="rose">Roses</option><option value="tulip">Tulips</option><option value="daisy">Daisies</option><option value="lavender">Lavender</option></select></div>
+<div class="row"><label>Flower colour</label><input id="petal" type="color" value="#e98b9d"><label>Leaves</label><input id="leaf" type="color" value="#628b60"></div>
+<div class="row"><label>Wrapping</label><select id="wrap"><option value="paper">Soft paper</option><option value="pink">Blush pink</option><option value="cream">Warm cream</option><option value="lilac">Lilac</option><option value="none">No wrapping</option></select></div>
+<div class="row"><label>Ribbon</label><select id="bow"><option value="#b94f67">Rose</option><option value="#d4a64d">Gold</option><option value="#9278aa">Lilac</option><option value="#f0c7c9">Blush</option></select></div>
+<div class="row"><label>Gift message</label><button id="apply" style="flex:1">Open your message ✿</button></div>
+<div class="row"><button class="secondary" id="reset">Reset view</button><button class="secondary" id="surprise">Surprise me</button></div>
+<div class="hint">Drag to rotate · Pinch or scroll to zoom · Use the controls to design your bouquet</div>
+</div>
+<div class="message-overlay" id="messageOverlay" role="dialog" aria-modal="true" aria-label="رسالة إهداء"><div class="message-card"><div class="message-flower">✿</div><p>يا وَردةً فاقَ حُسنُ الوَردِ مَطلَعُها
+حتى تَوَهَّمْتُ أنَّ الحُسنَ في الوَردِ
+
+إن مِلتِ أزهَرَ في عينيَّ مُبتسمًا
+ربيعُ قلبي، وغارَ العِطرُ من وَردِ</p><button class="close-message" id="closeMessage">إغلاق</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const host=document.querySelector('#scene');
+const scene=new THREE.Scene();scene.background=new THREE.Color('#f8f1ed');
+const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.1,100);camera.position.set(0,4.4,11);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0xb69b91,2));
+const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(5,9,7);light.castShadow=true;scene.add(light);
+const bouquet=new THREE.Group();scene.add(bouquet);
+const mat=(c,rough=.72)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const cube=new THREE.BoxGeometry(.28,.28,.28);
+function block(parent,x,y,z,color,s=.28){const m=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function stem(x,z,h,leafColor){for(let y=.15;y<h;y+=.25)block(bouquet,x,y,z,leafColor,.17);for(let i=0;i<3;i++){let y=.5+i*.34;block(bouquet,x+(i%2?-.24:.24),y,z,leafColor,.22)}}
+function blossom(x,y,z,type,color,leafColor,scale=1){
+ stem(x,z,y,leafColor);
+ const pet= new THREE.Color(color);
+ if(type==='lavender'){for(let j=0;j<5;j++)for(let k=0;k<2;k++)block(bouquet,x+(k?-.12:.12),y+j*.2,z,pet.clone().multiplyScalar(.85+j*.04),.2);return}
+ const n=type==='daisy'?8: type==='tulip'?5:10;
+ for(let ring=0;ring<(type==='rose'?3:1);ring++){
+  const count=n+ring*2, radius=(type==='rose'?.18+ring*.19:.42)*scale;
+  for(let i=0;i<count;i++){let a=i/count*Math.PI*2+ring*.23;let px=x+Math.cos(a)*radius,pz=z+Math.sin(a)*radius;
+   block(bouquet,px,y+ring*.13,pz,pet,.27*scale);
+  }
+ }
+ if(type==='rose'){block(bouquet,x,y+.18,z,'#b94d67',.27);block(bouquet,x,y+.36,z,'#d96e83',.22)}
+ else if(type==='tulip'){for(let i=0;i<4;i++){let a=i*Math.PI/2;block(bouquet,x+Math.cos(a)*.16,y+.2,z+Math.sin(a)*.16,color,.28)}}
+ else block(bouquet,x,y+.12,z,type==='daisy'?'#efc64f':'#f3d18a',.24);
+}
+function build(){
+ while(bouquet.children.length) {const o=bouquet.children.pop();o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()}
+ const type=document.querySelector('#flower').value, pet=document.querySelector('#petal').value, leaf=document.querySelector('#leaf').value;
+ const types=type==='mix'?['rose','tulip','daisy','lavender']:Array(9).fill(type);
+ const spots=[[-1.2,3.3,-.35],[-.55,4,.25],[.25,3.65,.35],[.95,3.25,-.3],[0,4.35,-.15],[-1.05,2.8,.4],[.65,2.85,.45],[.1,3.1,-.55],[1.25,2.8,.15]];
+ spots.forEach(([x,y,z],i)=>blossom(x,y,z,types[i%types.length],pet,leaf, type==='lavender'?.8:1));
+ // gathered stems and paper cone
+ const wrap=document.querySelector('#wrap').value;
+ if(wrap!=='none'){
+  let wc=wrap==='paper'?'#e6c9bd':wrap==='pink'?'#e9aebc':wrap==='cream'?'#e8ddc9':'#c7b4d8';
+  for(let y=-.1;y<2.15;y+=.22){let r=.48+(2.15-y)*.24;for(let i=0;i<16;i++){let a=i/16*Math.PI*2;block(bouquet,Math.cos(a)*r,y,Math.sin(a)*r,wc,.23)}}
+ }
+ // tied ribbon
+ const bow=document.querySelector('#bow').value;
+ block(bouquet,-.38,1.35,.48,bow,.35);block(bouquet,.38,1.35,.48,bow,.35);block(bouquet,0,1.35,.52,bow,.3);
+ for(let i=0;i<3;i++)block(bouquet,0,1.05-i*.22,.5,bow,.2);
+ const msg=document.querySelector('#message').value.trim().toUpperCase();
+ if(msg){for(let i=0;i<Math.min(msg.length,14);i++)block(bouquet,-.9+i*.13,1.0,.85,'#fff2e5',.12)}
+}
+build();
+let dragging=false,px=0,py=0,rotY=.25,rotX=0,zoom=1;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;px=e.clientX;py=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;rotY+=(e.clientX-px)*.009;rotX+=(e.clientY-py)*.006;rotX=Math.max(-.5,Math.min(.5,rotX));px=e.clientX;py=e.clientY});
+renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+renderer.domElement.addEventListener('wheel',e=>{zoom=Math.max(.65,Math.min(1.6,zoom-e.deltaY*.001));});
+let pinch=0;renderer.domElement.addEventListener('touchmove',e=>{if(e.touches.length===2){let d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(pinch)zoom=Math.max(.65,Math.min(1.6,zoom+(d-pinch)*.004));pinch=d}},{passive:true});renderer.domElement.addEventListener('touchend',()=>pinch=0);
+function animate(){requestAnimationFrame(animate);bouquet.rotation.y=rotY;bouquet.rotation.x=rotX;bouquet.scale.setScalar(zoom);renderer.render(scene,camera)}animate();
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}addEventListener('resize',resize);
+['flower','petal','leaf','wrap','bow'].forEach(id=>document.getElementById(id).addEventListener('change',build));
+const messageOverlay=document.querySelector('#messageOverlay');
+document.querySelector('#apply').onclick=()=>messageOverlay.classList.add('show');
+document.querySelector('#closeMessage').onclick=()=>messageOverlay.classList.remove('show');
+messageOverlay.addEventListener('click',e=>{if(e.target===messageOverlay)messageOverlay.classList.remove('show')});
+addEventListener('keydown',e=>{if(e.key==='Escape')messageOverlay.classList.remove('show')});
+document.querySelector('#reset').onclick=()=>{rotY=.25;rotX=0;zoom=1};
+document.querySelector('#surprise').onclick=()=>{document.querySelector('#flower').value=['mix','rose','tulip','daisy','lavender'][Math.floor(Math.random()*5)];document.querySelector('#petal').value=['#e98b9d','#e9b9d0','#f2d28b','#b8a4d8','#d96e83'][Math.floor(Math.random()*5)];build()};
+</script></body></html>
